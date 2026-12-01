@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HutangKu — Manajemen Piutang</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--ink:#172033;--muted:#68738a;--blue:#315efb;--line:#e6eaf2;--green:#16865b;--red:#c43d4b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+header{background:#14213d;color:white;padding:18px max(20px,calc((100% - 1100px)/2));display:flex;justify-content:space-between;align-items:center}
+header strong{font-size:21px}main{max-width:1100px;margin:28px auto;padding:0 18px}.muted{color:var(--muted)}.hidden{display:none!important}
+.card{background:var(--card);border:1px solid var(--line);border-radius:15px;padding:18px;box-shadow:0 5px 18px #18284b08}
+.auth{max-width:420px;margin:55px auto}.auth h2{margin-top:0}
+input,button{font:inherit}input{width:100%;padding:11px 12px;border:1px solid #d9dfeb;border-radius:9px;margin:5px 0 13px;background:white}
+button{border:0;border-radius:9px;padding:10px 15px;background:var(--blue);color:white;cursor:pointer;font-weight:600}
+button.secondary{background:#e9edff;color:#294bd0}button.danger{background:#fff0f1;color:var(--red)}button:disabled{opacity:.5;cursor:not-allowed}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:13px;margin:18px 0}.metric small{color:var(--muted)}.metric b{display:block;font-size:24px;margin-top:7px}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:18px 0}.toolbar input{max-width:300px;margin:0}.toolbar button{white-space:nowrap}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:12px 9px;border-bottom:1px solid var(--line);vertical-align:middle}th{font-size:13px;color:var(--muted)}
+.pill{font-size:12px;padding:4px 8px;border-radius:99px;background:#fff2d8;color:#8c5b00}.pill.paid{background:#e2f7ed;color:#087548}
+.layout{display:grid;grid-template-columns:1.15fr .85fr;gap:16px}.formrow{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.note{font-size:13px;color:var(--muted);margin-top:10px}.error{color:var(--red);white-space:pre-wrap}.success{color:var(--green)}
+.actions{display:flex;gap:6px;flex-wrap:wrap}.empty{text-align:center;padding:30px;color:var(--muted)}
+@media(max-width:760px){.grid{grid-template-columns:repeat(2,1fr)}.layout{grid-template-columns:1fr}table{font-size:13px}th,td{padding:9px 5px}.hide-mobile{display:none}}
+</style>
+</head>
+<body>
+<header><strong>📒 HutangMu</strong><span id="userLabel" class="muted" style="color:#dbe4ff"></span></header>
+<main>
+<section id="configNotice" class="card hidden"><h2>Hubungkan database Supabase</h2><p>Isi URL dan anon key project Supabase di bagian <code>https://ywmaomfwnrinjwrqgvey.supabase.co</code> dan <code>sb_publishable_LCtwDO3WR8agurueeHE6pA_8WFJr7Zv</code> pada file <code>index.html</code>. Panduan ada di README.</p></section>
+<section id="authView" class="card auth hidden">
+<h2>Masuk ke HutangKu</h2><p class="muted">Akun ini khusus untuk pemilik toko.</p>
+<label>Email</label><input id="email" type="email" placeholder="nama@email.com" autocomplete="username">
+<label>Password</label><input id="password" type="password" placeholder="Minimal 8 karakter" autocomplete="current-password">
+<div class="actions"><button id="loginBtn">Masuk</button><button class="secondary" id="signupBtn">Buat akun</button></div>
+<p id="authMsg" class="note"></p>
+</section>
+<section id="appView" class="hidden">
+<div class="toolbar"><div><h2 style="margin:0">Ringkasan piutang</h2><span class="muted">Pantau hutang pelanggan dan pembayaran</span></div><div style="margin-left:auto"><button class="secondary" id="logoutBtn">Keluar</button></div></div>
+<div class="grid">
+<div class="card metric"><small>Total sisa piutang</small><b id="totalDebt">Rp0</b></div>
+<div class="card metric"><small>Total sudah dibayar</small><b id="totalPaid">Rp0</b></div>
+<div class="card metric"><small>Pelanggan aktif</small><b id="customerCount">0</b></div>
+<div class="card metric"><small>Transaksi hutang</small><b id="debtCount">0</b></div>
+</div>
+<div class="layout">
+<section class="card">
+<h3>Tambah pelanggan</h3>
+<form id="customerForm">
+<label>Nama pelanggan</label><input id="customerName" required placeholder="Nama lengkap">
+<div class="formrow"><div><label>Nomor HP (opsional)</label><input id="customerPhone" placeholder="08xxxxxxxxxx"></div><div><label>Catatan (opsional)</label><input id="customerNote" placeholder="Alamat / keterangan"></div></div>
+<button>Tambah pelanggan</button>
+</form>
+<hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
+<h3>Catat hutang baru</h3>
+<form id="debtForm">
+<label>Pelanggan</label><select id="debtCustomer" required></select>
+<div class="formrow"><div><label>Nominal (Rp)</label><input id="debtAmount" type="number" min="1" step="1" required placeholder="150000"></div><div><label>Tanggal hutang</label><input id="debtDate" type="date" required></div></div>
+<label>Keterangan barang / transaksi</label><input id="debtDesc" placeholder="Contoh: Belanja sembako">
+<button>Simpan hutang</button>
+</form>
+</section>
+<section class="card">
+<h3>Catat pembayaran</h3>
+<form id="paymentForm">
+<label>Hutang pelanggan</label><select id="paymentDebt" required></select>
+<label>Jumlah pembayaran (Rp)</label><input id="paymentAmount" type="number" min="1" step="1" required placeholder="50000">
+<label>Tanggal pembayaran</label><input id="paymentDate" type="date" required>
+<label>Catatan (opsional)</label><input id="paymentNote" placeholder="Tunai / transfer">
+<button>Catat pembayaran</button>
+</form>
+<p class="note">Pembayaran akan mengurangi sisa hutang secara otomatis. Jumlah pembayaran tidak boleh melebihi sisa hutang.</p>
+</section>
+</div>
+<section class="card" style="margin-top:16px">
+<div class="toolbar"><div><h3 style="margin:0">Daftar hutang pelanggan</h3><span class="muted">Data hanya terlihat oleh akun yang login.</span></div><input id="search" placeholder="Cari nama pelanggan..."></div>
+<div style="overflow-x:auto"><table><thead><tr><th>Pelanggan</th><th>Transaksi</th><th>Tanggal</th><th>Total hutang</th><th>Dibayar</th><th>Sisa</th><th>Status</th></tr></thead><tbody id="debtRows"></tbody></table></div>
+<div id="empty" class="empty hidden">Belum ada data hutang. Tambahkan pelanggan dan catat hutang pertama.</div>
+</section>
+<section class="card" style="margin-top:16px">
+<h3>Riwayat pembayaran</h3><div style="overflow-x:auto"><table><thead><tr><th>Pelanggan</th><th>Tanggal</th><th>Jumlah</th><th>Catatan</th></tr></thead><tbody id="paymentRows"></tbody></table></div>
+</section>
+<p id="appMsg" class="note"></p>
+</section>
+</main>
+<script>
+const SUPABASE_URL = "ISI_SUPABASE_PROJECT_URL";
+const SUPABASE_ANON_KEY = "ISI_SUPABASE_ANON_KEY";
+const money = n => new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(Number(n||0));
+const today = new Date().toISOString().slice(0,10);
+document.getElementById('debtDate').value=today; document.getElementById('paymentDate').value=today;
+let db, user, customers=[], debts=[], payments=[];
+const $ = id => document.getElementById(id);
+function msg(t,err=false){$('appMsg').textContent=t;$('appMsg').className='note '+(err?'error':'success')}
+function showAuth(){ $('authView').classList.remove('hidden'); $('appView').classList.add('hidden'); $('userLabel').textContent='';}
+function showApp(){ $('authView').classList.add('hidden'); $('appView').classList.remove('hidden'); $('userLabel').textContent=user.email;}
+async function init(){
+ if(SUPABASE_URL.startsWith('ISI_')||SUPABASE_ANON_KEY.startsWith('ISI_')){$('configNotice').classList.remove('hidden');$('authView').classList.add('hidden');return;}
+ db=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+ const {data:{session}}=await db.auth.getSession();
+ if(session){user=session.user;showApp();await loadData()}else showAuth();
+ db.auth.onAuthStateChange(async(_event,session)=>{if(session){user=session.user;showApp();await loadData()}else{user=null;showAuth()}});
+}
+$('loginBtn').onclick=async()=>{const {error}=await db.auth.signInWithPassword({email:$('email').value,password:$('password').value});$('authMsg').textContent=error?.message||'Berhasil masuk.'};
+$('signupBtn').onclick=async()=>{const {error}=await db.auth.signUp({email:$('email').value,password:$('password').value});$('authMsg').textContent=error?.message||'Pendaftaran berhasil. Jika konfirmasi email aktif, cek email untuk verifikasi.'};
+$('logoutBtn').onclick=async()=>{await db.auth.signOut()};
+$('customerForm').onsubmit=async e=>{e.preventDefault();const {error}=await db.from('customers').insert({user_id:user.id,name:$('customerName').value.trim(),phone:$('customerPhone').value.trim(),note:$('customerNote').value.trim()});if(error)return msg(error.message,true);e.target.reset();msg('Pelanggan berhasil ditambahkan.');await loadData()};
+$('debtForm').onsubmit=async e=>{e.preventDefault();const {error}=await db.from('debts').insert({user_id:user.id,customer_id:$('debtCustomer').value,amount:Number($('debtAmount').value),debt_date:$('debtDate').value,description:$('debtDesc').value.trim()});if(error)return msg(error.message,true);$('debtAmount').value='';$('debtDesc').value='';msg('Hutang berhasil dicatat.');await loadData()};
+$('paymentForm').onsubmit=async e=>{e.preventDefault();const debt=debts.find(d=>d.id===$('paymentDebt').value);if(!debt)return msg('Pilih transaksi hutang.',true);const paid=payments.filter(p=>p.debt_id===debt.id).reduce((s,p)=>s+Number(p.amount),0);const remaining=Number(debt.amount)-paid;const amount=Number($('paymentAmount').value);if(amount<=0||amount>remaining)return msg('Pembayaran harus lebih dari 0 dan tidak boleh melebihi sisa hutang ('+money(remaining)+').',true);const {error}=await db.from('payments').insert({user_id:user.id,debt_id:debt.id,amount,payment_date:$('paymentDate').value,note:$('paymentNote').value.trim()});if(error)return msg(error.message,true);$('paymentAmount').value='';$('paymentNote').value='';msg('Pembayaran berhasil dicatat.');await loadData()};
+$('search').oninput=renderDebts;
+async function loadData(){
+ const [c,d,p]=await Promise.all([db.from('customers').select('*').order('name'),db.from('debts').select('*').order('debt_date',{ascending:false}),db.from('payments').select('*').order('payment_date',{ascending:false})]);
+ if(c.error||d.error||p.error){msg((c.error||d.error||p.error).message,true);return}
+ customers=c.data;debts=d.data;payments=p.data;render();
+}
+function render(){
+ const paid=payments.reduce((s,p)=>s+Number(p.amount),0), total=debts.reduce((s,d)=>s+Number(d.amount),0);
+ $('totalDebt').textContent=money(total-paid);$('totalPaid').textContent=money(paid);$('customerCount').textContent=customers.length;$('debtCount').textContent=debts.length;
+ $('debtCustomer').innerHTML=customers.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
+ $('paymentDebt').innerHTML=debts.filter(d=>remaining(d)>0).map(d=>`<option value="${d.id}">${esc(customers.find(c=>c.id===d.customer_id)?.name||'Pelanggan')} — sisa ${money(remaining(d))}</option>`).join('');
+ renderDebts();
+ $('paymentRows').innerHTML=payments.map(p=>{const d=debts.find(x=>x.id===p.debt_id),c=customers.find(x=>x.id===d?.customer_id);return `<tr><td>${esc(c?.name||'-')}</td><td>${esc(p.payment_date)}</td><td>${money(p.amount)}</td><td>${esc(p.note||'-')}</td></tr>`}).join('')||'<tr><td colspan="4" class="muted">Belum ada pembayaran.</td></tr>';
+}
+function remaining(d){return Number(d.amount)-payments.filter(p=>p.debt_id===d.id).reduce((s,p)=>s+Number(p.amount),0)}
+function renderDebts(){
+ const q=$('search').value.toLowerCase();
+ const rows=debts.filter(d=>(customers.find(c=>c.id===d.customer_id)?.name||'').toLowerCase().includes(q));
+ $('empty').classList.toggle('hidden',rows.length>0);
+ $('debtRows').innerHTML=rows.map(d=>{const c=customers.find(x=>x.id===d.customer_id), paid=Number(d.amount)-remaining(d), left=remaining(d);return `<tr><td><b>${esc(c?.name||'-')}</b><div class="muted">${esc(c?.phone||'')}</div></td><td>${esc(d.description||'-')}</td><td>${esc(d.debt_date)}</td><td>${money(d.amount)}</td><td>${money(paid)}</td><td><b>${money(left)}</b></td><td><span class="pill ${left===0?'paid':''}">${left===0?'Lunas':paid>0?'Dicicil':'Belum bayar'}</span></td></tr>`}).join('');
+}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+init();
+</script>
+</body></html>
